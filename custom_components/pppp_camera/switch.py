@@ -12,9 +12,9 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN, CONF_LAMP
+from .const import DOMAIN, CONF_LAMP, LAMP_STATE_PROPERTY
 from .device import PPPPDevice
-from .entity import PPPPBaseEntity
+from .entity import PPPPLampEntity
 from .config_helpers import get_platform_config
 
 
@@ -41,7 +41,7 @@ SWITCHES: tuple[PPPPSwitchEntityDescription, ...] = (
         turn_off_data=None,
         turn_on_fn=lambda device: device.async_white_light_on,
         turn_off_fn=lambda device: device.async_white_light_off,
-        supported_fn=lambda device, hass: CONF_LAMP in device.device.properties and get_platform_config(hass)[CONF_LAMP] == Platform.SWITCH,
+        supported_fn=lambda device, hass: LAMP_STATE_PROPERTY["white_lamp"] in device.device.properties and get_platform_config(hass)[CONF_LAMP] == Platform.SWITCH,
         icon="mdi:lightbulb"
     ),
     PPPPSwitchEntityDescription(
@@ -51,7 +51,7 @@ SWITCHES: tuple[PPPPSwitchEntityDescription, ...] = (
         turn_off_data=None,
         turn_on_fn=lambda device: device.async_ir_light_on,
         turn_off_fn=lambda device: device.async_ir_light_off,
-        supported_fn=lambda device, hass: CONF_LAMP in device.device.properties and get_platform_config(hass)[CONF_LAMP] == Platform.SWITCH,
+        supported_fn=lambda device, hass: LAMP_STATE_PROPERTY["ir_lamp"] in device.device.properties and get_platform_config(hass)[CONF_LAMP] == Platform.SWITCH,
         icon="mdi:lightbulb-night",
     ),
 )
@@ -72,33 +72,12 @@ async def async_setup_entry(
     )
 
 
-class PPPPSwitch(PPPPBaseEntity, SwitchEntity):
-    """A PPPP switch."""
+class PPPPSwitch(PPPPLampEntity, SwitchEntity):
+    """A PPPP lamp exposed as a switch.
+
+    State handling (seeding, live tracking where the camera reports it, and the
+    turn_on/turn_off write path) lives in PPPPLampEntity, shared with the light
+    platform.
+    """
 
     entity_description: PPPPSwitchEntityDescription
-    _attr_has_entity_name = True
-
-    def __init__(
-        self, device: PPPPDevice, description: PPPPSwitchEntityDescription
-    ) -> None:
-        """Initialize the switch."""
-        super().__init__(device)
-
-        self._attr_is_on = False
-        self._attr_unique_id = f"{self.device.dev_id}_{description.key}"
-        #self._attr_name = description.translation_key
-        self.entity_description = description
-
-    async def async_turn_on(self, **kwargs: Any) -> None:
-        """Turn on switch."""
-        self._attr_is_on = True
-        await self.entity_description.turn_on_fn(self.device)(
-            self.entity_description.turn_on_data
-        )
-
-    async def async_turn_off(self, **kwargs: Any) -> None:
-        """Turn off switch."""
-        self._attr_is_on = False
-        await self.entity_description.turn_off_fn(self.device)(
-            self.entity_description.turn_off_data
-        )

@@ -4,8 +4,8 @@
   "codeowners": ["@devbis"],
   "config_flow": true,
   "dependencies": ["ffmpeg"],
-  "iot_class": "local_push",
+  "iot_class": "local_polling",
   "loggers": ["aiopppp"],
-  "requirements": ["aiopppp==0.2.3"],
-  "version": "1.1.2"
+  "requirements": ["https://github.com/DevLn/aiopppp/archive/3fd6184445fb7384b209836e4a17566a0f686b26.zip#aiopppp==0.3.0"],
+  "version": "1.2.0"
 }

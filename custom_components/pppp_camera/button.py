@@ -10,7 +10,7 @@ from homeassistant.const import EntityCategory, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN, CONF_LAMP
+from .const import DOMAIN, CONF_LAMP, LAMP_STATE_PROPERTY
 from .device import PPPPDevice
 from .entity import PPPPBaseEntity
 from .config_helpers import get_config, get_platform_config
@@ -33,6 +33,9 @@ BUTTONS: tuple[PPPPButtonEntityDescription, ...] = (
         translation_key="reboot",
         press_fn=lambda device: device.async_reboot,
         press_data=None,
+        # Reboot is one of the few commands that needs a login: without one the
+        # camera answers -1015 USER_NO_PRIVILEGE. Lights, PTZ, resolution and
+        # time sync do not, which is why only this button is gated.
         supported_fn=lambda device, _: bool(device.device.properties.get("auth", False)),
         device_class = ButtonDeviceClass.RESTART,
         entity_category = EntityCategory.CONFIG,
@@ -42,7 +45,7 @@ BUTTONS: tuple[PPPPButtonEntityDescription, ...] = (
         translation_key="white_lamp",
         press_fn=lambda device: device.async_white_light_toggle,
         press_data=None,
-        supported_fn=lambda device, hass: CONF_LAMP in device.device.properties and get_platform_config(hass)[CONF_LAMP] == Platform.BUTTON,
+        supported_fn=lambda device, hass: LAMP_STATE_PROPERTY["white_lamp"] in device.device.properties and get_platform_config(hass)[CONF_LAMP] == Platform.BUTTON,
         icon="mdi:lightbulb"
     ),
     PPPPButtonEntityDescription(
@@ -50,8 +53,18 @@ BUTTONS: tuple[PPPPButtonEntityDescription, ...] = (
         translation_key="ir_lamp",
         press_fn=lambda device: device.async_ir_light_toggle,
         press_data=None,
-        supported_fn=lambda device, hass: CONF_LAMP in device.device.properties and get_platform_config(hass)[CONF_LAMP] == Platform.BUTTON,
+        supported_fn=lambda device, hass: LAMP_STATE_PROPERTY["ir_lamp"] in device.device.properties and get_platform_config(hass)[CONF_LAMP] == Platform.BUTTON,
         icon="mdi:lightbulb-night"
+    ),
+    PPPPButtonEntityDescription(
+        key="sync_time",
+        translation_key="sync_time",
+        press_fn=lambda device: device.async_sync_datetime,
+        press_data=None,
+        # Only binary cameras expose a set-time command in the library.
+        supported_fn=lambda device, _: not device.device.descriptor.is_json,
+        icon="mdi:clock-check",
+        entity_category=EntityCategory.CONFIG,
     ),
 )
 

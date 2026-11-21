@@ -25,6 +25,51 @@
       },
       "ir_lamp": {
         "name": "IR Lamp"
+      },
+      "sync_time": {
+        "name": "Sync time"
+      }
+    },
+    "sensor": {
+      "battery": {
+        "name": "Battery"
+      },
+      "signal": {
+        "name": "Signal strength"
+      },
+      "power_source": {
+        "name": "Power source",
+        "state": {
+          "external": "External",
+          "battery": "Battery"
+        }
+      },
+      "sd_usage": {
+        "name": "SD card usage"
+      },
+      "timezone": {
+        "name": "Timezone"
+      },
+      "ssid": {
+        "name": "Wi-Fi network"
+      },
+      "clock_offset": {
+        "name": "Clock offset"
+      },
+      "device_type": {
+        "name": "Device type"
+      }
+    },
+    "select": {
+      "resolution": {
+        "name": "Resolution",
+        "state": {
+          "qvga": "QVGA",
+          "vga": "VGA",
+          "hd": "HD",
+          "fd": "FD",
+          "ud": "UD"
+        }
       }
     },
     "camera": {
@@ -51,6 +96,67 @@
       "discovery_confirm": {
         "title": "Add camera",
         "description": "{name}"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Camera options",
+        "data": {
+          "idle_disconnect_delay": "Idle disconnect delay (seconds)",
+          "status_poll_interval": "Status poll interval (seconds)",
+          "info_poll_interval": "Device info poll interval (seconds)"
+        },
+        "data_description": {
+          "idle_disconnect_delay": "How long to keep the camera session warm after the last operation. 0 disconnects immediately.",
+          "status_poll_interval": "How often to refresh battery, signal strength and SD usage. Only polled while at least one of those entities is enabled, so a camera without a battery or SD card is never contacted. 0 disables polling.",
+          "info_poll_interval": "How often to refresh the camera clock and Wi-Fi network. These rarely change, so this can be long. 0 disables polling."
+        }
+      }
+    }
+  },
+  "services": {
+    "reboot": {
+      "name": "Reboot",
+      "description": "Reboots the camera."
+    },
+    "talk": {
+      "name": "Talk",
+      "description": "Plays an audio media or TTS source to the camera speaker (talk-back).",
+      "fields": {
+        "media": {
+          "name": "Media",
+          "description": "Audio media or TTS to play through the camera speaker."
+        }
+      }
+    },
+    "ptz": {
+      "name": "PTZ",
+      "description": "Pans or tilts the camera.",
+      "fields": {
+        "tilt": {
+          "name": "Tilt",
+          "description": "Tilt direction."
+        },
+        "pan": {
+          "name": "Pan",
+          "description": "Pan direction."
+        }
+      }
+    },
+    "ptz_preset": {
+      "name": "PTZ preset",
+      "description": "Moves to or stores a PTZ preset position.",
+      "fields": {
+        "preset": {
+          "name": "Preset",
+          "description": "Preset slot number (0-255)."
+        },
+        "action": {
+          "name": "Action",
+          "description": "Whether to move to the preset or store the current position into it."
+        }
       }
     }
   }

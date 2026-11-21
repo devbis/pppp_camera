@@ -1,6 +1,5 @@
 """The PPPP IP Camera integration."""
 
-import select
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
     EVENT_HOMEASSISTANT_STOP,
@@ -15,6 +14,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import config_validation as cv
 import voluptuous as vol
+from aiopppp import NotConnectedError
 
 from .camera import PPPPCamera
 from .discovery import async_start_discovery
@@ -28,6 +28,12 @@ from .const import (
     CONF_DURATION,
     CONF_INTERVAL,
     CONF_LAMP,
+    CONF_IDLE_DISCONNECT_DELAY,
+    CONF_STATUS_POLL_INTERVAL,
+    CONF_INFO_POLL_INTERVAL,
+    DEFAULT_IDLE_DISCONNECT_DELAY,
+    DEFAULT_STATUS_POLL_INTERVAL,
+    DEFAULT_INFO_POLL_INTERVAL,
 )
 
 
@@ -58,6 +64,18 @@ CONFIG_SCHEMA = vol.Schema(
                         vol.Optional(CONF_IP): vol.Any(cv.string, [cv.string]),
                     }
                 ),
+                vol.Optional(
+                    CONF_IDLE_DISCONNECT_DELAY,
+                    default=DEFAULT_IDLE_DISCONNECT_DELAY,
+                ): vol.All(vol.Coerce(int), vol.Range(min=0)),
+                vol.Optional(
+                    CONF_STATUS_POLL_INTERVAL,
+                    default=DEFAULT_STATUS_POLL_INTERVAL,
+                ): vol.All(vol.Coerce(int), vol.Range(min=0)),
+                vol.Optional(
+                    CONF_INFO_POLL_INTERVAL,
+                    default=DEFAULT_INFO_POLL_INTERVAL,
+                ): vol.All(vol.Coerce(int), vol.Range(min=0)),
             }
         )
     },
@@ -83,6 +101,15 @@ pppp_camera:
         # or single IP can also be specified (usually broadcast address)
         ip: 192.168.1.255
         # if 'ip' is not specified, discovery will listen on all interfaces
+    idle_disconnect_delay: 5    # seconds to keep a session warm after the last
+                                # operation (0 = disconnect immediately)
+    status_poll_interval: 300   # seconds between battery/signal/SD refreshes
+                                # (0 = never poll)
+    info_poll_interval: 3600    # seconds between clock/SSID refreshes
+                                # (0 = never poll)
+
+All of these can also be set per camera in the integration's options, which
+takes precedence over the values here.
 """
 
 
@@ -107,10 +134,14 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> b
     device = PPPPDevice(hass, config_entry)
     try:
         await device.async_setup()
-    except TimeoutError as err:
-        await device.device.close()
+    except (TimeoutError, NotConnectedError) as err:
+        # NotConnectedError is raised when the camera is found but the session is
+        # lost during connect (e.g. P2pRdy/handshake timeout) -- retry, don't fail.
+        # device.device may not exist yet if setup failed very early; guard it.
+        if getattr(device, "device", None) is not None:
+            await device.device.close()
         raise ConfigEntryNotReady(
-            f"Could not connect to camera {device.device.ip_address}: {err}"
+            f"Could not connect to camera {device.host}: {err}"
         ) from err
 
     hass.data[DOMAIN][config_entry.unique_id] = device
@@ -120,12 +151,14 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> b
         Platform.BUTTON,
         Platform.LIGHT,
         Platform.SWITCH,
+        Platform.SENSOR,
+        Platform.SELECT,
     ]
 
     await hass.config_entries.async_forward_entry_setups(config_entry, device.platforms)
 
-    # Reload entry when its updated.
-    config_entry.async_on_unload(config_entry.add_update_listener(async_reload_entry))
+    # PPPPDevice.async_setup() already registers an options-update listener that
+    # reloads the entry, so don't register a second one here (it would reload twice).
     config_entry.async_on_unload(
         hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, device.async_stop)
     )
@@ -134,9 +167,15 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> b
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload a config entry."""
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
-
-
-async def async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Reload the config entry when it changed."""
-    await hass.config_entries.async_reload(entry.entry_id)
+    device: PPPPDevice | None = hass.data.get(DOMAIN, {}).get(entry.unique_id)
+    # Unload the platforms that were actually set up (camera + lamp + button),
+    # not just PLATFORMS (camera only) -- otherwise the lamp/button entities are
+    # orphaned on unload/reload.
+    platforms = device.platforms if device and device.platforms else PLATFORMS
+    unloaded = await hass.config_entries.async_unload_platforms(entry, platforms)
+    if unloaded and device is not None:
+        # Tear the warm session down and drop the reference so nothing leaks
+        # across reloads.
+        await device.async_stop()
+        hass.data[DOMAIN].pop(entry.unique_id, None)
+    return unloaded

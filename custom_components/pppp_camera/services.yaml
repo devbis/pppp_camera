@@ -3,6 +3,38 @@ reboot:
     entity:
       integration: pppp_camera
       domain: camera
+talk:
+  target:
+    entity:
+      integration: pppp_camera
+      domain: camera
+  fields:
+    media:
+      required: true
+      selector:
+        media:
+ptz_preset:
+  target:
+    entity:
+      integration: pppp_camera
+      domain: camera
+  fields:
+    preset:
+      required: true
+      example: 1
+      selector:
+        number:
+          min: 0
+          max: 255
+          step: 1
+          mode: box
+    action:
+      default: "goto"
+      selector:
+        select:
+          options:
+            - "goto"
+            - "set"
 ptz:
   target:
     entity:
